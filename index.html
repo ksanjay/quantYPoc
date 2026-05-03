@@ -1,0 +1,423 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>QuantYpoc | Technical Analysis Terminal</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
+    <style>
+        @import url('https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@300;400;700&display=swap');
+        
+        :root {
+            --neon-green: #00ff41;
+            --terminal-bg: #0a0a0c;
+            --panel-bg: #141417;
+            --border-color: #2d2d33;
+        }
+
+        body {
+            background-color: var(--terminal-bg);
+            color: #e0e0e0;
+            font-family: 'JetBrains+Mono', monospace;
+            overflow-x: hidden;
+        }
+
+        .glass-panel {
+            background: var(--panel-bg);
+            border: 1px solid var(--border-color);
+            box-shadow: 0 4px 20px rgba(0, 0, 0, 0.5);
+        }
+
+        .neon-text {
+            color: var(--neon-green);
+            text-shadow: 0 0 5px rgba(0, 255, 65, 0.3);
+        }
+
+        input:focus {
+            outline: none;
+            border-color: var(--neon-green);
+            box-shadow: 0 0 10px rgba(0, 255, 65, 0.1);
+        }
+
+        .exhaustion-stage {
+            font-weight: 700;
+            padding: 4px 12px;
+            border-radius: 4px;
+        }
+
+        .stage-high { background: rgba(239, 68, 68, 0.2); color: #ef4444; border: 1px solid #ef4444; }
+        .stage-med { background: rgba(245, 158, 11, 0.2); color: #f59e0b; border: 1px solid #f59e0b; }
+        .stage-low { background: rgba(16, 185, 129, 0.2); color: #10b981; border: 1px solid #10b981; }
+
+        ::-webkit-scrollbar { width: 6px; }
+        ::-webkit-scrollbar-track { background: #0a0a0c; }
+        ::-webkit-scrollbar-thumb { background: #2d2d33; border-radius: 10px; }
+        
+        .api-log {
+            font-size: 9px;
+            color: #666;
+            margin-top: 4px;
+            max-height: 100px;
+            overflow-y: auto;
+        }
+    </style>
+</head>
+<body class="min-h-screen flex flex-col">
+
+    <header class="border-b border-[#2d2d33] p-4 bg-[#0a0a0c] sticky top-0 z-50">
+        <div class="max-w-7xl mx-auto flex justify-between items-center">
+            <div class="flex items-center">
+                <div class="w-8 h-8 bg-green-500 rounded flex items-center justify-center mr-3">
+                    <i class="fas fa-microchip text-black"></i>
+                </div>
+                <div>
+                    <h1 class="text-xl font-bold tracking-tighter">QUANT<span class="neon-text">YPOC</span></h1>
+                    <p class="text-[10px] text-gray-500 uppercase tracking-widest">Year-to-Date Peak Volume Terminal</p>
+                </div>
+            </div>
+            <div id="connection-status" class="hidden md:flex items-center text-[10px] space-x-4">
+                <div class="flex items-center">
+                    <span class="w-2 h-2 bg-green-500 rounded-full mr-2"></span>
+                    CORE READY
+                </div>
+                <div id="current-api" class="text-gray-500 uppercase">WAITING</div>
+            </div>
+        </div>
+    </header>
+
+    <main class="flex-grow p-4 md:p-8">
+        <div class="max-w-4xl mx-auto">
+            
+            <div class="glass-panel rounded-lg p-6 mb-8">
+                <div class="flex flex-col md:flex-row gap-4">
+                    <div class="relative flex-grow">
+                        <i class="fas fa-search absolute left-4 top-1/2 -translate-y-1/2 text-gray-500"></i>
+                        <input type="text" id="ticker-input" placeholder="ENTER SYMBOL (e.g., NVDA)" 
+                               class="w-full bg-[#1c1c21] border border-[#2d2d33] rounded p-4 pl-12 text-white font-bold uppercase tracking-widest transition-all">
+                    </div>
+                    <button onclick="fetchStockData()" id="analyze-btn" class="bg-green-600 hover:bg-green-500 text-black font-bold px-8 py-4 rounded transition-all flex items-center justify-center min-w-[180px]">
+                        ANALYZE PEAK <i class="fas fa-calculator ml-2"></i>
+                    </button>
+                </div>
+                <div id="error-box" class="mt-4 p-3 bg-red-900/20 border border-red-900/50 text-red-400 text-xs hidden rounded"></div>
+                <div id="api-status-log" class="api-log"></div>
+            </div>
+
+            <div id="results-container" class="hidden">
+                <div class="grid grid-cols-1 md:grid-cols-2 gap-6 mb-6">
+                    <div class="glass-panel rounded-lg p-6">
+                        <div class="flex justify-between items-start mb-4">
+                            <h3 class="text-xs text-gray-500 font-bold uppercase">Current Market Quote</h3>
+                            <div id="ticker-badge" class="bg-green-500 text-black font-bold px-2 py-0.5 rounded text-[10px]">---</div>
+                        </div>
+                        <div class="flex items-baseline space-x-3 mb-1">
+                            <span id="current-price" class="text-4xl font-bold">---</span>
+                            <span id="price-change" class="text-sm font-medium">---</span>
+                        </div>
+                        <div class="text-[10px] text-gray-400">DATA SOURCE: <span id="data-source-label">---</span></div>
+                    </div>
+
+                    <div class="glass-panel rounded-lg p-6">
+                        <h3 class="text-xs text-gray-500 font-bold uppercase mb-4">YTD Peak Volume (yPOC)</h3>
+                        <div class="grid grid-cols-2 gap-4">
+                            <div>
+                                <p class="text-[10px] text-gray-500 mb-1">PRICE ON PEAK DATE</p>
+                                <p id="ypoc-price" class="text-xl font-bold neon-text">---</p>
+                            </div>
+                            <div>
+                                <p class="text-[10px] text-gray-500 mb-1">PEAK SESSION VOL</p>
+                                <p id="ypoc-vol" class="text-xl font-bold">---</p>
+                            </div>
+                            <div class="col-span-2 mt-2 pt-2 border-t border-white/5">
+                                <p class="text-[10px] text-gray-500 mb-1">DATE OF MAXIMUM VOLUME SPIKE</p>
+                                <p id="ypoc-date" class="text-sm font-bold text-gray-300">---</p>
+                            </div>
+                        </div>
+                        <p class="text-[9px] text-gray-600 mt-4 uppercase">Lookback Range: Jan 1, 2026 — Present</p>
+                    </div>
+                </div>
+
+                <div class="glass-panel rounded-lg overflow-hidden mb-6">
+                    <div class="bg-[#1c1c21] p-4 border-b border-[#2d2d33] flex justify-between items-center">
+                        <h3 class="text-xs font-bold uppercase tracking-widest">Signal Intelligence</h3>
+                        <span id="last-updated" class="text-[10px] text-gray-500 italic">--:--:--</span>
+                    </div>
+                    
+                    <div class="p-6">
+                        <div class="mb-8">
+                            <div class="flex justify-between mb-2">
+                                <span class="text-[10px] font-bold text-gray-400 uppercase">Current Distance from Peak Price</span>
+                                <span id="distance-percent" class="text-[10px] font-bold">---</span>
+                            </div>
+                            <div class="w-full bg-[#1c1c21] h-3 rounded-full overflow-hidden border border-[#2d2d33] relative">
+                                <div id="distance-bar" class="h-full bg-blue-500 transition-all duration-700" style="width: 50%"></div>
+                                <div class="absolute left-1/2 top-0 h-full w-0.5 bg-white/40"></div>
+                            </div>
+                        </div>
+
+                        <div class="grid grid-cols-1 md:grid-cols-2 gap-8 items-center">
+                            <div class="flex flex-col items-center justify-center border-r border-[#2d2d33] py-4">
+                                <p class="text-[10px] text-gray-500 uppercase mb-4">MACD Exhaustion Stage</p>
+                                <div id="exhaustion-badge" class="exhaustion-stage text-sm uppercase tracking-widest">
+                                    CALCULATING...
+                                </div>
+                            </div>
+                            <div>
+                                <p id="exhaustion-desc" class="text-xs leading-relaxed text-gray-400">
+                                    Analyzing the maturity of the current trend against historical volume nodes...
+                                </p>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+            </div>
+
+            <div id="placeholder-container" class="text-center py-20 opacity-50">
+                <i class="fas fa-microchip text-6xl mb-4 text-gray-700"></i>
+                <p class="text-gray-600 uppercase tracking-widest text-sm">QuantYpoc Ready</p>
+                <p class="text-gray-800 text-[10px] mt-2">Scanning YTD logs for maximum volume liquidity events...</p>
+            </div>
+
+        </div>
+    </main>
+
+    <footer class="p-6 text-center text-[10px] text-gray-700 uppercase tracking-[0.2em] border-t border-[#1e1e24]">
+        &copy; 2026 QUANTYPOC TERMINAL // PEAK LIQUIDITY TRACKER
+    </footer>
+
+    <script>
+        const API_KEYS = {
+            fmp: 'zZ5zECyopZEcPtKvkqlb1R52jv2vFusj',
+            finnhub: 'd22igc9r01qr7ajlkob0d22igc9r01qr7ajlkobg',
+            alphaVantage: 'JQQUUJQRAX8TLXSM',
+            marketStack: 'adc91e9b5f1decaabf6d74dc20a4416f'
+        };
+
+        const updateStatus = (source) => {
+            const statusEl = document.getElementById('current-api');
+            statusEl.textContent = `SOURCE: ${source}`;
+            statusEl.classList.add('neon-text');
+        };
+
+        const logApiStatus = (msg) => {
+            const logEl = document.getElementById('api-status-log');
+            logEl.innerHTML += `<div>> ${msg}</div>`;
+            logEl.scrollTop = logEl.scrollHeight;
+        };
+
+        const showError = (msg) => {
+            const errBox = document.getElementById('error-box');
+            errBox.innerHTML = `<i class="fas fa-exclamation-triangle mr-2"></i> ${msg}`;
+            errBox.classList.remove('hidden');
+        };
+
+        function getStartOfYearDate() {
+            return `2026-01-01`;
+        }
+
+        async function fetchStockData() {
+            const ticker = document.getElementById('ticker-input').value.trim().toUpperCase();
+            if (!ticker) return;
+
+            setLoading(true);
+            document.getElementById('error-box').classList.add('hidden');
+            document.getElementById('api-status-log').innerHTML = '';
+            
+            const sources = [
+                { name: 'FMP', fn: () => fetchFromFMP(ticker) },
+                { name: 'Finnhub', fn: () => fetchFromFinnhub(ticker) },
+                { name: 'AlphaVantage', fn: () => fetchFromAV(ticker) },
+                { name: 'MarketStack', fn: () => fetchFromMarketStack(ticker) },
+                { name: 'Yahoo Finance', fn: () => fetchFromYahoo(ticker) }
+            ];
+
+            let success = false;
+            for (const source of sources) {
+                try {
+                    updateStatus(source.name);
+                    logApiStatus(`Trying ${source.name}...`);
+                    const result = await source.fn();
+                    
+                    if (result && result.history && result.history.length > 0) {
+                        logApiStatus(`Success. Processing peak session since ${getStartOfYearDate()}.`);
+                        const analyzed = analyzePeakVolume(result);
+                        displayData(analyzed, source.name);
+                        success = true;
+                        break;
+                    }
+                } catch (e) {
+                    logApiStatus(`${source.name} status: ${e.message}`);
+                }
+            }
+
+            if (!success) {
+                showError("All primary sources and fallbacks exhausted. Please verify ticker or try again in 60s.");
+            }
+            setLoading(false);
+        }
+
+        // --- Fetchers (keeping waterfall logic) ---
+
+        async function fetchFromFMP(ticker) {
+            const res = await fetch(`https://financialmodelingprep.com/api/v3/historical-chart/1day/${ticker}?apikey=${API_KEYS.fmp}`);
+            const data = await res.json();
+            if (!Array.isArray(data) || data.length === 0) return null;
+            const startYearDate = new Date(getStartOfYearDate());
+            const filtered = data.filter(day => new Date(day.date) >= startYearDate);
+            return filtered.length > 0 ? { ticker, price: filtered[0].close, history: filtered } : null;
+        }
+
+        async function fetchFromFinnhub(ticker) {
+            const start = Math.floor(new Date(getStartOfYearDate()).getTime() / 1000);
+            const end = Math.floor(Date.now() / 1000);
+            const res = await fetch(`https://finnhub.io/api/v1/stock/candle?symbol=${ticker}&resolution=D&from=${start}&to=${end}&token=${API_KEYS.finnhub}`);
+            if (!res.ok) return null;
+            const data = await res.json();
+            if (data.s !== 'ok') return null;
+            const history = data.c.map((close, i) => ({
+                close, high: data.h[i], low: data.l[i], volume: data.v[i], date: new Date(data.t[i] * 1000).toISOString()
+            })).reverse();
+            return { ticker, price: history[0].close, history };
+        }
+
+        async function fetchFromAV(ticker) {
+            const res = await fetch(`https://www.alphavantage.co/query?function=TIME_SERIES_DAILY&symbol=${ticker}&outputsize=full&apikey=${API_KEYS.alphaVantage}`);
+            const data = await res.json();
+            const ts = data['Time Series (Daily)'];
+            if (!ts) return null;
+            const history = [];
+            const startYear = 2026;
+            for (let date in ts) {
+                if (new Date(date).getFullYear() < startYear) break;
+                history.push({ date, close: parseFloat(ts[date]['4. close']), volume: parseFloat(ts[date]['5. volume']) });
+            }
+            return history.length > 0 ? { ticker, price: history[0].close, history } : null;
+        }
+
+        async function fetchFromMarketStack(ticker) {
+            const from = getStartOfYearDate();
+            const res = await fetch(`https://api.marketstack.com/v1/eod?access_key=${API_KEYS.marketStack}&symbols=${ticker}&date_from=${from}`);
+            if (!res.ok) return null;
+            const data = await res.json();
+            if (!data.data || data.data.length === 0) return null;
+            const history = data.data.map(d => ({ close: d.close, volume: d.volume, date: d.date }));
+            return { ticker, price: history[0].close, history };
+        }
+
+        async function fetchFromYahoo(ticker) {
+            const startTS = Math.floor(new Date(getStartOfYearDate()).getTime() / 1000);
+            const endTS = Math.floor(Date.now() / 1000);
+            const yahooUrl = `https://query1.finance.yahoo.com/v8/finance/chart/${ticker}?period1=${startTS}&period2=${endTS}&interval=1d`;
+            const res = await fetch(`https://api.allorigins.win/get?url=${encodeURIComponent(yahooUrl)}`);
+            const proxyData = await res.json();
+            const data = JSON.parse(proxyData.contents);
+            const result = data.chart.result[0];
+            const quotes = result.indicators.quote[0];
+            const timestamps = result.timestamp;
+            const history = timestamps.map((t, i) => ({
+                date: new Date(t * 1000).toISOString(), close: quotes.close[i], volume: quotes.volume[i]
+            })).filter(d => d.close != null && d.volume != null).reverse();
+            return { ticker, price: history[0].close, history };
+        }
+
+        // --- Logic: Finding Peak Volume Day ---
+
+        function analyzePeakVolume(raw) {
+            // Scan for the single day with the absolute highest volume since Jan 1 2026
+            let peakDay = raw.history[0];
+            
+            for (const day of raw.history) {
+                if (day.volume > peakDay.volume) {
+                    peakDay = day;
+                }
+            }
+
+            // Calculation of MACD for exhaustion based on chronological history
+            const chronHistory = [...raw.history].reverse();
+            const exhaustion = calculateMACD(chronHistory);
+
+            return {
+                ticker: raw.ticker,
+                currentPrice: raw.price,
+                yPocPrice: peakDay.close,
+                yPocVol: peakDay.volume,
+                yPocDate: peakDay.date,
+                history: raw.history,
+                exhaustion
+            };
+        }
+
+        function calculateMACD(history) {
+            if (history.length < 26) return { stage: 'N/A', score: 0 };
+            const ema = (data, p) => {
+                const k = 2 / (p + 1);
+                let res = [data[0]];
+                for(let i=1; i<data.length; i++) res.push(data[i]*k + res[i-1]*(1-k));
+                return res;
+            };
+            const closes = history.map(d => d.close);
+            const e12 = ema(closes, 12), e26 = ema(closes, 26);
+            const macd = e12.map((v, i) => v - e26[i]);
+            const sig = ema(macd, 9);
+            const hist = macd.map((v, i) => v - sig[i]);
+            
+            const lastH = hist[hist.length - 1], prevH = hist[hist.length - 2];
+            const shrinking = Math.abs(lastH) < Math.abs(prevH);
+            const extreme = Math.abs(lastH) > (closes[closes.length-1] * 0.003);
+
+            if (shrinking && extreme) return { stage: 'Peak Exhaustion', score: 3 };
+            if (shrinking) return { stage: 'Momentum Fading', score: 2 };
+            return { stage: 'Trend Stable', score: 1 };
+        }
+
+        // --- Display ---
+
+        function setLoading(l) {
+            const btn = document.getElementById('analyze-btn');
+            btn.disabled = l;
+            btn.innerHTML = l ? `<i class="fas fa-sync fa-spin"></i> CALC...` : `ANALYZE PEAK <i class="fas fa-calculator ml-2"></i>`;
+        }
+
+        function displayData(data, source) {
+            document.getElementById('placeholder-container').classList.add('hidden');
+            document.getElementById('results-container').classList.remove('hidden');
+            
+            document.getElementById('ticker-badge').textContent = data.ticker;
+            document.getElementById('current-price').textContent = `$${data.currentPrice.toLocaleString(undefined, {minimumFractionDigits: 2})}`;
+            document.getElementById('data-source-label').textContent = source;
+
+            document.getElementById('ypoc-price').textContent = `$${data.yPocPrice.toLocaleString(undefined, {minimumFractionDigits: 2})}`;
+            document.getElementById('ypoc-vol').textContent = (data.yPocVol / 1000000).toFixed(2) + 'M';
+            document.getElementById('ypoc-date').textContent = new Date(data.yPocDate).toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' });
+
+            const diff = ((data.currentPrice - data.yPocPrice) / data.yPocPrice) * 100;
+            const distLabel = document.getElementById('distance-percent');
+            distLabel.textContent = `${diff >= 0 ? '+' : ''}${diff.toFixed(2)}% FROM PEAK PRICE`;
+            distLabel.className = diff >= 0 ? 'text-[10px] font-bold text-green-400' : 'text-[10px] font-bold text-red-400';
+            
+            let barWidth = 50 + (diff * 4); barWidth = Math.max(5, Math.min(95, barWidth));
+            document.getElementById('distance-bar').style.width = `${barWidth}%`;
+            document.getElementById('distance-bar').className = diff >= 0 ? 'h-full bg-green-500' : 'h-full bg-red-500';
+
+            const badge = document.getElementById('exhaustion-badge');
+            const desc = document.getElementById('exhaustion-desc');
+            badge.textContent = data.exhaustion.stage;
+            if (data.exhaustion.score === 3) {
+                badge.className = 'exhaustion-stage text-sm uppercase tracking-widest stage-high';
+                desc.textContent = "CRITICAL: The trend has reached extreme extension relative to peak liquidity while momentum is collapsing.";
+            } else if (data.exhaustion.score === 2) {
+                badge.className = 'exhaustion-stage text-sm uppercase tracking-widest stage-med';
+                desc.textContent = "CAUTION: Momentum velocity is slowing down. Monitor for potential consolidation.";
+            } else {
+                badge.className = 'exhaustion-stage text-sm uppercase tracking-widest stage-low';
+                desc.textContent = "STABLE: Momentum is currently aligned with price action trends.";
+            }
+
+            document.getElementById('last-updated').textContent = new Date().toLocaleTimeString();
+        }
+
+        document.getElementById('ticker-input').addEventListener('keypress', e => e.key === 'Enter' && fetchStockData());
+    </script>
+</body>
+</html>
